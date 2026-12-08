@@ -88,9 +88,9 @@ for (const grid of [coarse, fine]) {
     const alpha = grid.alpha[k];
     const mark = grid === coarse || k % refinement === 0 ? '✓' : '';
     return [String(k), fmt(k * grid.h), alpha === undefined ? '—' : fmt(alpha),
-      alpha === undefined ? '—' : '0', fmt(y), mark];
+      fmt(y), mark];
   });
-  printTable(['k', 'xₖ', 'αₖ', 'βₖ', 'yₖ', 'Общий узел'], rows);
+  printTable(['k', 'xₖ', 'αₖ', 'yₖ', 'Общий узел'], rows);
 }
 
 console.log('\nСравнение на общих узлах');
