@@ -10,16 +10,20 @@ const fmt = (x: number) => Number(x.toFixed(4)).toString().replace('.', ',');
 export function sweep(n: number) {
   const h = 1 / n;
   // Шаг 1. Левая краевая связь: y''(0)=0, поэтому y(h)=(1-h)y(0)+O(h³).
+  // y₁=(1-h)y₀, α₀=1/(1-h).
   const alpha = [1 / (1 - h)];
-  // Шаг 2. Прямой ход прогонки.
+  // Шаг 2. Прямой ход прогонки: aₖyₖ₋₁+bₖyₖ+cₖyₖ₊₁=0.
+  // y′≈(yₖ₊₁-yₖ₋₁)/(2h), y″≈(yₖ₋₁-2yₖ+yₖ₊₁)/h².
+  // aₖ=1-hxₖ²/2, bₖ=-2+2xₖh², cₖ=1+hxₖ²/2.
   for (let k = 1; k < n; k++) {
     const x = k * h;
     const a = 1 - h * x ** 2 / 2;
     const b = -2 + 2 * x * h ** 2;
     const c = 1 + h * x ** 2 / 2;
+    // αₖ=-cₖ/(bₖ+aₖαₖ₋₁).
     alpha.push(-c / (b + a * alpha[k - 1]));
   }
-  // Шаг 3. Обратный ход прогонки.
+  // Шаг 3. Обратный ход прогонки: y_N=1, yₖ=αₖyₖ₊₁.
   const y = Array<number>(n + 1);
   y[n] = 1;
   for (let k = n - 1; k >= 0; k--) y[k] = alpha[k] * y[k + 1];
@@ -66,7 +70,8 @@ if (import.meta.main) {
     printTable(['k', 'xₖ', 'αₖ', 'yₖ', 'Общий узел'], rows);
   }
 
-  // Шаг 5. Оценка Рунге и сравнение с заданием 17.
+  // Шаг 5. Оценка Рунге для крупной сетки: |y(h/r)-y(h)|/(1-1/r²), r=refinement.
+  // Расхождение с заданием 17: |y(h)-y₂(x)| и |y(h/r)-y₂(x)|.
   console.log('\nСравнение на общих узлах');
   const comparison = coarse.y.map((y, k) => {
     const x = k * coarse.h;

@@ -1,20 +1,16 @@
 // Лабораторная работа № 17, вариант 4.
 // y'' + x²y' + 2xy = 0, x ∈ [0, 1], y(0) + y'(0) = 0, y(1) = 1.
-// n = 2, N = 10. y_n = x² + Σ C_i φ_i; φ_1 = P(x)-P(1)x², φ_2 = x²(1-x).
-// P — полином Тейлора степени 10, p_0=1, p_1=-1, p_2=0, p_k=-p_(k-3)/k.
+// n = 2, N = 10. y_n = x² + Σ C_i φ_i; φ_1 = 1-x, φ_2 = x²(1-x)(1-4x).
 // R = Ly_n, L = d²/dx² + x²d/dx + 2x; ∫ R Lφ_i dx = 0.
 
 export function leastSquares(n = 2, improved = true) {
-  // Шаг 1. Базис с однородными краевыми условиями для каждой добавки.
+  // Шаг 1. Базис: φ₀=x², φ₁=1-x, φ₂=x²(1-x)(1-4x).
+  // φ₀(0)+φ₀′(0)=0, φ₀(1)=1; для добавок φᵢ(0)+φᵢ′(0)=0, φᵢ(1)=0.
+  // Коэффициенты многочленов хранятся по возрастанию степеней x.
   const powers = Array.from({ length: n }, (_, i) => i === 0 ? 0 : i + 1);
   const basis = powers.map(j => [...Array<number>(j).fill(0), 1, -1]);
-  if (improved) {
-    // Из (y′+x²y)′=0 получаем рекурсию коэффициентов формы решения.
-    // Нормировка P(0)=1 задаёт только форму: неизвестная высота входит в C₁.
-    const p = [1, -1, 0];
-    for (let k = 3; k <= 10; k++) p.push(-p[k - 3] / k);
-    p[2] -= p.reduce((sum, value) => sum + value, 0);
-    basis[0] = p; // φ₁(0)=1, φ₁′(0)=-1, φ₁(1)=0.
+  if (improved && n >= 2) {
+    basis[1] = [0, 0, 1, -5, 4]; // x²(1-x)(1-4x)
   }
 
   // Шаг 2. Коэффициенты невязок: L(x^k) = k(k-1)x^(k-2) + (k+2)x^(k+1).
@@ -26,10 +22,11 @@ export function leastSquares(n = 2, improved = true) {
     });
     return result;
   }
+  // R₀=2+4x³, R₁=2x-3x², R₂=2-30x+48x²+4x³-25x⁴+24x⁵.
   const r0 = residual([0, 0, 1]);
   const r = basis.map(residual);
 
-  // Шаг 3. Почленное интегрирование произведений многочленов.
+  // Шаг 3. ∫₀¹ x^m dx = 1/(m+1); ∫₀¹ a(x)b(x) dx = Σ aᵢbⱼ/(i+j+1).
   function innerProduct(a: number[], b: number[]) {
     let sum = 0;
     for (let i = 0; i < a.length; i++) {
@@ -38,7 +35,8 @@ export function leastSquares(n = 2, improved = true) {
     return sum;
   }
 
-  // Шаг 4. Нормальная система A C = b по формуле (8).
+  // Шаг 4. J=∫₀¹ R² dx, ∂J/∂Cᵢ=2∫₀¹ R Rᵢ dx=0 (формула 8).
+  // Aᵢⱼ=∫₀¹ RᵢRⱼ dx, bᵢ=-∫₀¹ RᵢR₀ dx; A C = b.
   const matrix = r.map(ri => r.map(rj => innerProduct(ri, rj)));
   const rhs = r.map(ri => -innerProduct(ri, r0));
 
@@ -50,17 +48,21 @@ export function leastSquares(n = 2, improved = true) {
       if (Math.abs(system[j][i]) > Math.abs(system[pivot][i])) pivot = j;
     }
     [system[i], system[pivot]] = [system[pivot], system[i]];
+    // Нормируем главную строку: Sᵢ ← Sᵢ / Sᵢᵢ.
     const divisor = system[i][i];
     system[i] = system[i].map(value => value / divisor);
     for (let j = 0; j < n; j++) {
       if (i === j) continue;
+      // Исключаем Cᵢ из остальных строк: Sⱼ ← Sⱼ - Sⱼᵢ Sᵢ.
       const factor = system[j][i];
       system[j] = system[j].map((value, k) => value - factor * system[i][k]);
     }
   }
   const coefficients = system.map(row => row[n]);
+  // y_n(x)=φ₀(x)+Σ Cᵢφᵢ(x); y_n(0)=C₁, y_n′(0)=-C₁, y_n(1)=1.
   const y = (x: number) => x ** 2 + basis.reduce((sum, polynomial, i) =>
     sum + coefficients[i] * polynomial.reduce((value, p, k) => value + p * x ** k, 0), 0);
+  // R=R₀+Σ CᵢRᵢ, J=∫₀¹ R² dx.
   const totalResidual = Array.from({ length: Math.max(r0.length, ...r.map(ri => ri.length)) },
     (_, k) => (r0[k] ?? 0) + r.reduce((sum, ri, i) => sum + coefficients[i] * (ri[k] ?? 0), 0));
   return { matrix, rhs, coefficients, y, error: innerProduct(totalResidual, totalResidual) };
@@ -74,7 +76,7 @@ if (import.meta.main) {
   console.log('b:', fit.rhs.map(format).join('  '));
   console.log(`C₁ = ${format(fit.coefficients[0])}, C₂ = ${format(fit.coefficients[1])}`);
 
-  // Шаг 6. Значения в 11 узлах и проверка влияния размера базиса.
+  // Шаг 6. xₖ=k/10, k=0,…,10. Вычисляем y₂(xₖ) и проверяем влияние n.
   console.log('k\txₖ\ty₂(xₖ)');
   for (let k = 0; k <= 10; k++) console.log(`${k}\t${format(k / 10)}\t${format(fit.y(k / 10))}`);
   console.log('\nПрежний базис: n\ty_n(0)\ty_n′(0)\tJ');
