@@ -1,12 +1,21 @@
 // Лабораторная работа № 17, вариант 4.
 // y'' + x²y' + 2xy = 0, x ∈ [0, 1], y(0) + y'(0) = 0, y(1) = 1.
-// n = 2, N = 10. y_n = x² + Σ C_i φ_i, φ_1 = 1-x, φ_i = x^i(1-x), i ≥ 2.
+// n = 2, N = 10. y_n = x² + Σ C_i φ_i; φ_1 = P(x)-P(1)x², φ_2 = x²(1-x).
+// P — полином Тейлора степени 10, p_0=1, p_1=-1, p_2=0, p_k=-p_(k-3)/k.
 // R = Ly_n, L = d²/dx² + x²d/dx + 2x; ∫ R Lφ_i dx = 0.
 
-export function leastSquares(n = 2) {
+export function leastSquares(n = 2, improved = true) {
   // Шаг 1. Базис с однородными краевыми условиями для каждой добавки.
   const powers = Array.from({ length: n }, (_, i) => i === 0 ? 0 : i + 1);
   const basis = powers.map(j => [...Array<number>(j).fill(0), 1, -1]);
+  if (improved) {
+    // Из (y′+x²y)′=0 получаем рекурсию коэффициентов формы решения.
+    // Нормировка P(0)=1 задаёт только форму: неизвестная высота входит в C₁.
+    const p = [1, -1, 0];
+    for (let k = 3; k <= 10; k++) p.push(-p[k - 3] / k);
+    p[2] -= p.reduce((sum, value) => sum + value, 0);
+    basis[0] = p; // φ₁(0)=1, φ₁′(0)=-1, φ₁(1)=0.
+  }
 
   // Шаг 2. Коэффициенты невязок: L(x^k) = k(k-1)x^(k-2) + (k+2)x^(k+1).
   function residual(polynomial: number[]) {
@@ -50,9 +59,8 @@ export function leastSquares(n = 2) {
     }
   }
   const coefficients = system.map(row => row[n]);
-  const y = (x: number) => x ** 2 + (1 - x) * powers.reduce(
-    (sum, p, i) => sum + coefficients[i] * x ** p, 0,
-  );
+  const y = (x: number) => x ** 2 + basis.reduce((sum, polynomial, i) =>
+    sum + coefficients[i] * polynomial.reduce((value, p, k) => value + p * x ** k, 0), 0);
   const totalResidual = Array.from({ length: Math.max(r0.length, ...r.map(ri => ri.length)) },
     (_, k) => (r0[k] ?? 0) + r.reduce((sum, ri, i) => sum + coefficients[i] * (ri[k] ?? 0), 0));
   return { matrix, rhs, coefficients, y, error: innerProduct(totalResidual, totalResidual) };
@@ -69,9 +77,9 @@ if (import.meta.main) {
   // Шаг 6. Значения в 11 узлах и проверка влияния размера базиса.
   console.log('k\txₖ\ty₂(xₖ)');
   for (let k = 0; k <= 10; k++) console.log(`${k}\t${format(k / 10)}\t${format(fit.y(k / 10))}`);
-  console.log('\nn\ty_n(0)\ty_n′(0)\tJ');
+  console.log('\nПрежний базис: n\ty_n(0)\ty_n′(0)\tJ');
   for (let n = 1; n <= 6; n++) {
-    const approximation = leastSquares(n);
+    const approximation = leastSquares(n, false);
     const left = approximation.y(0);
     console.log(`${n}\t${format(left)}\t${format(-left)}\t${format(approximation.error)}`);
   }
