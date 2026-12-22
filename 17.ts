@@ -1,88 +1,78 @@
 // Лабораторная работа № 17, вариант 4.
-// Задача: y'' + x^2 y' + 2x y = 0, x ∈ [0, 1],
-// граничные условия: y(0) + y'(0) = 0, y(1) = 1.
-// Приближение: y_2(x) = φ_0(x) + C_1 φ_1(x) + C_2 φ_2(x).
-// Из семейства метода φ_0 = x^2 + s(1 - x) свободный параметр s выбираем равным Y_0 = y(0).
-// Y_0 находится из уравнения: y' + x^2 y = K = -Y_0, откуда
-// Y_0 = -e^(1/3) / ∫_0^1 (e^(t^3/3) - 1) dt.
-// Однородные добавки: φ_1 = x^2(1 - x), φ_2 = x^3(1 - x).
-// Их можно брать любыми коэффициентами: при x = 0 они и их производные равны нулю,
-// при x = 1 они равны нулю, поэтому граничные условия выполняются при любых C_1, C_2.
-// МНК: R = L y_2, L v = v'' + x^2 v' + 2x v,
-// нормальные уравнения (8): ∫_0^1 R (∂R/∂C_i) dx = 0, i = 1, 2.
-// Шаги 1-6 ниже соответствуют разделам отчёта 17.md.
+// y'' + x²y' + 2xy = 0, x ∈ [0, 1], y(0) + y'(0) = 0, y(1) = 1.
+// n = 2, N = 10. y_n = x² + Σ C_i φ_i, φ_1 = 1-x, φ_i = x^i(1-x), i ≥ 2.
+// R = Ly_n, L = d²/dx² + x²d/dx + 2x; ∫ R Lφ_i dx = 0.
 
-(() => {
-  // Шаг 1. Находим левое значение Y_0 = y(0) и задаём базисные функции.
-  // Интеграл I = ∫_0^1 (e^(t^3/3) - 1) dt = Σ_{k=1}^∞ 1 / (3^k k! (3k + 1)).
-  let factorialTerm = 1; // 1 / (3^k k!)
-  let integral = 0;
-  for (let k = 1; ; k += 1) {
-    factorialTerm /= 3 * k; // 1 / (3^k k!)
-    const term = factorialTerm / (3 * k + 1);
-    integral += term;
-    if (term < 1e-16) break;
+export function leastSquares(n = 2) {
+  // Шаг 1. Базис с однородными краевыми условиями для каждой добавки.
+  const powers = Array.from({ length: n }, (_, i) => i === 0 ? 0 : i + 1);
+  const basis = powers.map(j => [...Array<number>(j).fill(0), 1, -1]);
+
+  // Шаг 2. Коэффициенты невязок: L(x^k) = k(k-1)x^(k-2) + (k+2)x^(k+1).
+  function residual(polynomial: number[]) {
+    const result = Array<number>(polynomial.length + 1).fill(0);
+    polynomial.forEach((value, k) => {
+      if (k >= 2) result[k - 2] += value * k * (k - 1);
+      result[k + 1] += value * (k + 2);
+    });
+    return result;
   }
-  const y0 = -Math.exp(1 / 3) / integral;
+  const r0 = residual([0, 0, 1]);
+  const r = basis.map(residual);
 
-  // φ_0 = x^2 + Y_0(1 - x), φ_1 = x^2(1 - x), φ_2 = x^3(1 - x).
-  // Значения y_2(x) при C_1 = C_2 = 0 дают φ_0.
-
-  // Шаг 2. записываем невязки R_0 = L φ_0, R_1 = L φ_1, R_2 = L φ_2
-  // в виде массивов коэффициентов при x^0, x^1, x^2, ...
-  // L(x^k) = k(k - 1)x^(k-2) + (k + 2)x^(k+1).
-  // L(x^2) = 2 + 4x^3, L(1 - x) = 2x - 3x^2.
-  // L(x^3) = 6x + 5x^4, L(x^4) = 12x^2 + 6x^5.
-  const r0 = [2, 2 * y0, -3 * y0, 4]; // L(x^2 + Y_0(1 - x))
-  const r1 = [2, -6, 0, 4, -5]; // L(x^2(1 - x)) = L(x^2) - L(x^3)
-  const r2 = [0, 6, -12, 0, 5, -6]; // L(x^3(1 - x)) = L(x^3) - L(x^4)
-
-  // Шаг 3. Вычисляем коэффициенты нормальной системы:
-  // a_ij = ∫_0^1 R_i R_j dx, b_i = -∫_0^1 R_i R_0 dx.
-  // Для многочленов ∫_0^1 x^m dx = 1/(m + 1).
-  const innerProduct = (a: number[], b: number[]): number => {
+  // Шаг 3. Почленное интегрирование произведений многочленов.
+  function innerProduct(a: number[], b: number[]) {
     let sum = 0;
-    for (let i = 0; i < a.length; i += 1) {
-      for (let j = 0; j < b.length; j += 1) {
-        sum += (a[i] * b[j]) / (i + j + 1);
-      }
+    for (let i = 0; i < a.length; i++) {
+      for (let j = 0; j < b.length; j++) sum += a[i] * b[j] / (i + j + 1);
     }
     return sum;
-  };
-
-  const a11 = innerProduct(r1, r1);
-  const a12 = innerProduct(r1, r2);
-  const a22 = innerProduct(r2, r2);
-  const b1 = -innerProduct(r1, r0);
-  const b2 = -innerProduct(r2, r0);
-
-  // Шаг 4. Нормальная система из формулы (8):
-  // a11 C_1 + a12 C_2 = b1,
-  // a12 C_1 + a22 C_2 = b2.
-  // Шаг 5. Решаем систему по формулам Крамера.
-  const determinant = a11 * a22 - a12 * a12;
-  const c1 = (b1 * a22 - a12 * b2) / determinant;
-  const c2 = (a11 * b2 - b1 * a12) / determinant;
-
-  const format = (value: number): string =>
-    String(Number(value.toFixed(4))).replace('.', ',');
-
-  console.log('Лабораторная работа № 17, вариант 4');
-  console.log(`Y₀ = ${format(y0)}`);
-  console.log(`C₁ = ${format(c1)}, C₂ = ${format(c2)}`);
-  console.log(
-    `a₁₁ = ${format(a11)}, a₁₂ = ${format(a12)}, a₂₂ = ${format(a22)}`,
-  );
-  console.log(
-    `b₁ = ${format(b1)}, b₂ = ${format(b2)}, D = ${format(determinant)}`,
-  );
-
-  // Шаг 6. Выводим таблицу y_2(x_k) в узлах x_k = k/10, k = 0, ..., 10.
-  console.log('k\txₖ\ty₂(xₖ)');
-  for (let k = 0; k <= 10; k += 1) {
-    const x = k / 10;
-    const y2 =
-      (x * x + y0 * (1 - x)) + c1 * x * x * (1 - x) + c2 * x * x * x * (1 - x);
-    console.log(`${k}\t${format(x)}\t${format(y2)}`);
   }
-})();
+
+  // Шаг 4. Нормальная система A C = b по формуле (8).
+  const matrix = r.map(ri => r.map(rj => innerProduct(ri, rj)));
+  const rhs = r.map(ri => -innerProduct(ri, r0));
+
+  // Шаг 5. Метод Гаусса с выбором главного элемента для любого n.
+  const system = matrix.map((row, i) => [...row, rhs[i]]);
+  for (let i = 0; i < n; i++) {
+    let pivot = i;
+    for (let j = i + 1; j < n; j++) {
+      if (Math.abs(system[j][i]) > Math.abs(system[pivot][i])) pivot = j;
+    }
+    [system[i], system[pivot]] = [system[pivot], system[i]];
+    const divisor = system[i][i];
+    system[i] = system[i].map(value => value / divisor);
+    for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      const factor = system[j][i];
+      system[j] = system[j].map((value, k) => value - factor * system[i][k]);
+    }
+  }
+  const coefficients = system.map(row => row[n]);
+  const y = (x: number) => x ** 2 + (1 - x) * powers.reduce(
+    (sum, p, i) => sum + coefficients[i] * x ** p, 0,
+  );
+  const totalResidual = Array.from({ length: Math.max(r0.length, ...r.map(ri => ri.length)) },
+    (_, k) => (r0[k] ?? 0) + r.reduce((sum, ri, i) => sum + coefficients[i] * (ri[k] ?? 0), 0));
+  return { matrix, rhs, coefficients, y, error: innerProduct(totalResidual, totalResidual) };
+}
+
+if (import.meta.main) {
+  const format = (value: number) => String(Number(value.toFixed(4))).replace('.', ',');
+  const fit = leastSquares();
+  console.log('Лабораторная работа № 17, вариант 4');
+  console.log('A:', fit.matrix.map(row => row.map(format).join('  ')).join('\n   '));
+  console.log('b:', fit.rhs.map(format).join('  '));
+  console.log(`C₁ = ${format(fit.coefficients[0])}, C₂ = ${format(fit.coefficients[1])}`);
+
+  // Шаг 6. Значения в 11 узлах и проверка влияния размера базиса.
+  console.log('k\txₖ\ty₂(xₖ)');
+  for (let k = 0; k <= 10; k++) console.log(`${k}\t${format(k / 10)}\t${format(fit.y(k / 10))}`);
+  console.log('\nn\ty_n(0)\ty_n′(0)\tJ');
+  for (let n = 1; n <= 6; n++) {
+    const approximation = leastSquares(n);
+    const left = approximation.y(0);
+    console.log(`${n}\t${format(left)}\t${format(-left)}\t${format(approximation.error)}`);
+  }
+}
